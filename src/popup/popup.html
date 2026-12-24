@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Image &amp; Screenshot Save As</title>
+    <link rel="stylesheet" href="popup.css">
+  </head>
+  <body>
+    <main class="menu" id="popup-shell" role="menu" aria-busy="true">
+      <button class="menu-item" id="screenshot-visible-button" type="button" role="menuitem" data-mode="visible">
+        <span class="menu-gutter" aria-hidden="true"></span>
+        <span class="menu-label" id="screenshot-visible-label">Visible Page (PNG)</span>
+      </button>
+
+      <button class="menu-item" id="screenshot-region-button" type="button" role="menuitem" data-mode="region">
+        <span class="menu-gutter" aria-hidden="true"></span>
+        <span class="menu-label" id="screenshot-region-label">Select Area (PNG)</span>
+      </button>
+
+      <button class="menu-item" id="screenshot-full-page-button" type="button" role="menuitem" data-mode="full-page">
+        <span class="menu-gutter" aria-hidden="true"></span>
+        <span class="menu-label" id="screenshot-full-page-label">Full Page (PNG)</span>
+      </button>
+
+      <button
+        class="menu-item"
+        id="other-formats-button"
+        type="button"
+        role="menuitem"
+        aria-haspopup="menu"
+        aria-expanded="false"
+        aria-controls="other-formats-submenu"
+      >
+        <span class="menu-gutter" aria-hidden="true"></span>
+        <span class="menu-label" id="other-formats-label">Other formats</span>
+        <span class="menu-arrow" aria-hidden="true">
+          <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4.25 2.5L7.75 6l-3.5 3.5" />
+          </svg>
+        </span>
+      </button>
+
+      <div class="submenu" id="other-formats-submenu" role="group" hidden></div>
+
+      <p class="menu-notice" id="status-banner" role="status" aria-live="polite" hidden></p>
+
+      <hr class="menu-separator">
+
+      <button
+        class="menu-item"
+        id="copy-path-after-save"
+        type="button"
+        role="menuitemcheckbox"
+        aria-checked="true"
+      >
+        <span class="menu-gutter" aria-hidden="true">
+          <svg class="check-icon" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2.5 7.4L5.6 10.5L11.5 3.8" />
+          </svg>
+        </span>
+        <span class="menu-label" id="copy-path-after-save-label">Copy file path after saving</span>
+      </button>
+
+      <button
+        class="menu-item"
+        id="silent-save"
+        type="button"
+        role="menuitemcheckbox"
+        aria-checked="false"
+      >
+        <span class="menu-gutter" aria-hidden="true">
+          <svg class="check-icon" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2.5 7.4L5.6 10.5L11.5 3.8" />
+          </svg>
+        </span>
+        <span class="menu-label" id="silent-save-label">Enable silent save</span>
+      </button>
+
+      <hr class="menu-separator">
+
+      <button class="menu-item" id="open-history-button" type="button" role="menuitem">
+        <span class="menu-gutter" aria-hidden="true"></span>
+        <span class="menu-label" id="open-history-label">Save History</span>
+      </button>
+
+      <button class="menu-item" id="open-settings-button" type="button" role="menuitem">
+        <span class="menu-gutter" aria-hidden="true"></span>
+        <span class="menu-label" id="open-settings-label">Settings</span>
+      </button>
+    </main>
+
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

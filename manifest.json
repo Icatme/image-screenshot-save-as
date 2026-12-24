@@ -26,7 +26,8 @@
   },
   "options_page": "src/options/options.html",
   "action": {
-    "default_title": "__MSG_extActionTitle__"
+    "default_title": "__MSG_extActionTitle__",
+    "default_popup": "src/popup/popup.html"
   },
   "icons": {
     "16": "assets/icons/icon-16.png",

@@ -1738,3 +1738,197 @@ test("image:original downloads raw GIF bytes without canvas re-encoding and copi
 		delete globalThis.chrome;
 	}
 });
+
+test("popup START_SCREENSHOT validates sender and triggers visible capture", async () => {
+	let runtimeMessageListener;
+	const downloadCalls = [];
+	const tab = {
+		id: 63,
+		windowId: 8,
+		active: true,
+		title: "Popup Target",
+		url: "https://example.test/popup-target",
+	};
+	const originalCreateImageBitmap = globalThis.createImageBitmap;
+	const originalOffscreenCanvas = globalThis.OffscreenCanvas;
+	const originalSetTimeout = globalThis.setTimeout;
+
+	globalThis.setTimeout = (callback, delay, ...args) => {
+		if (delay === 8000) {
+			return 0;
+		}
+		return originalSetTimeout(callback, delay, ...args);
+	};
+	globalThis.createImageBitmap = async () => ({
+		width: 40,
+		height: 30,
+		close() {},
+	});
+	globalThis.OffscreenCanvas = class {
+		constructor(width, height) {
+			this.width = width;
+			this.height = height;
+		}
+		getContext() {
+			return {
+				fillStyle: "",
+				fillRect() {},
+				drawImage() {},
+			};
+		}
+		async convertToBlob(options) {
+			return new Blob(["visible-jpg"], { type: options.type });
+		}
+	};
+
+	const localStorage = createStorageArea();
+	const sessionStorage = createStorageArea();
+	globalThis.chrome = {
+		runtime: {
+			onInstalled: { addListener() {} },
+			onStartup: { addListener() {} },
+			onMessage: {
+				addListener(listener) {
+					runtimeMessageListener = listener;
+				},
+			},
+			getURL(resource) {
+				return resource.startsWith("_locales/")
+					? `data:application/json,${encodeURIComponent("{}")}`
+					: `chrome-extension://test/${resource}`;
+			},
+			async getContexts() {
+				return [{}];
+			},
+			async sendMessage(message) {
+				if (message.type === "COMMIT_BLOB_URL") {
+					return { ok: true, url: "blob:popup-visible" };
+				}
+				if (message.type === "GET_OFFSCREEN_STATUS") {
+					return { ok: true, activeOperations: 0, blobUrlCount: 0 };
+				}
+				return { ok: true };
+			},
+		},
+		i18n: {
+			getUILanguage: () => "en",
+			getMessage: (key) => key,
+		},
+		extension: {
+			isAllowedFileSchemeAccess(callback) {
+				callback(false);
+			},
+		},
+		contextMenus: {
+			onClicked: { addListener() {} },
+		},
+		downloads: {
+			onChanged: { addListener() {} },
+			async download(options) {
+				downloadCalls.push(options);
+				return 711;
+			},
+			async search() {
+				return [
+					{
+						id: 711,
+						state: "complete",
+						filename: "C:\\Downloads\\Popup-Target-visible-screenshot.jpg",
+					},
+				];
+			},
+			async cancel() {},
+		},
+		tabs: {
+			async get(tabId) {
+				return tabId === tab.id ? tab : null;
+			},
+			async query() {
+				return [tab];
+			},
+			async captureVisibleTab() {
+				return "data:image/png;base64,AA==";
+			},
+		},
+		storage: {
+			local: localStorage,
+			session: sessionStorage,
+			sync: createStorageArea({ localeOverride: "auto", copyPathAfterSave: false }),
+			onChanged: { addListener() {} },
+		},
+		action: {
+			async setTitle() {},
+			async setBadgeText() {},
+			async setBadgeBackgroundColor() {},
+		},
+		notifications: {
+			async create(id) {
+				return id;
+			},
+		},
+		offscreen: {
+			async createDocument() {},
+			async closeDocument() {},
+		},
+	};
+
+	function sendRuntimeMessage(message, sender) {
+		return new Promise((resolve) => {
+			const asyncReply = runtimeMessageListener(message, sender, resolve);
+			assert.equal(asyncReply, true);
+		});
+	}
+
+	try {
+		await import(
+			`../src/background/service-worker.js?popup-start=${crypto.randomUUID()}`
+		);
+
+		const foreignResponse = await sendRuntimeMessage(
+			{ type: "START_SCREENSHOT", mode: "visible", format: "jpg", tabId: tab.id },
+			{ url: "https://evil.example/popup.html" },
+		);
+		assert.equal(foreignResponse.ok, false);
+		assert.equal(downloadCalls.length, 0);
+
+		const validResponse = await sendRuntimeMessage(
+			{
+				type: "START_SCREENSHOT",
+				mode: "visible",
+				format: "jpg",
+				tabId: tab.id,
+				windowId: tab.windowId,
+			},
+			{ url: "chrome-extension://test/src/popup/popup.html" },
+		);
+		assert.deepEqual(validResponse, { ok: true });
+
+		await waitUntil(
+			() => localStorage.state.saveHistory?.length === 1,
+			"Popup screenshot did not finish.",
+		);
+		assert.deepEqual(downloadCalls, [
+			{
+				url: "blob:popup-visible",
+				filename: "Popup-Target-visible-screenshot.jpg",
+				saveAs: true,
+				conflictAction: "uniquify",
+			},
+		]);
+		assert.equal(localStorage.state.saveHistory[0].format, "jpg");
+		assert.equal(localStorage.state.saveHistory[0].screenshotMode, "visible");
+	} finally {
+		globalThis.setTimeout = originalSetTimeout;
+		if (originalCreateImageBitmap === undefined) {
+			delete globalThis.createImageBitmap;
+		} else {
+			globalThis.createImageBitmap = originalCreateImageBitmap;
+		}
+		if (originalOffscreenCanvas === undefined) {
+			delete globalThis.OffscreenCanvas;
+		} else {
+			globalThis.OffscreenCanvas = originalOffscreenCanvas;
+		}
+		delete globalThis.chrome;
+	}
+});

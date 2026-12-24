@@ -3,7 +3,10 @@ import {
 	MAX_IMAGE_PIXELS,
 	MAX_SOURCE_IMAGE_BYTES,
 } from "./image-convert.js";
-import { isExtensionGalleryUrl } from "./page-access.js";
+import {
+	isAllowedFileSchemeAccess,
+	isExtensionGalleryUrl,
+} from "./page-access.js";
 
 const IMAGE_FETCH_TIMEOUT_MS = 25_000;
 
@@ -79,22 +82,6 @@ export async function ensureFileSchemeAccess(url, t) {
 
 function isFileUrl(value) {
 	return typeof value === "string" && value.toLowerCase().startsWith("file:");
-}
-
-function isAllowedFileSchemeAccess() {
-	if (typeof chrome.extension?.isAllowedFileSchemeAccess !== "function") {
-		return Promise.resolve(false);
-	}
-
-	return new Promise((resolve) => {
-		try {
-			chrome.extension.isAllowedFileSchemeAccess((allowed) => {
-				resolve(Boolean(allowed));
-			});
-		} catch {
-			resolve(false);
-		}
-	});
 }
 
 async function fetchImageBlob(srcUrl, t) {

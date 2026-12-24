@@ -26,3 +26,87 @@ export function isExtensionGalleryUrl(value) {
 		return false;
 	}
 }
+
+export function isAllowedFileSchemeAccess() {
+	if (typeof chrome.extension?.isAllowedFileSchemeAccess !== "function") {
+		return Promise.resolve(false);
+	}
+
+	return new Promise((resolve) => {
+		try {
+			chrome.extension.isAllowedFileSchemeAccess((allowed) => {
+				resolve(Boolean(allowed));
+			});
+		} catch {
+			resolve(false);
+		}
+	});
+}
+
+export function getTabScreenshotAccess(url, { fileAccessAllowed = false } = {}) {
+	if (typeof url !== "string" || !url) {
+		return {
+			visible: false,
+			region: false,
+			fullPage: false,
+			reasonKey: fileAccessAllowed
+				? "popupUnsupportedPage"
+				: "popupUnsupportedOrFilePage",
+		};
+	}
+
+	let parsed;
+	try {
+		parsed = new URL(url);
+	} catch {
+		return {
+			visible: false,
+			region: false,
+			fullPage: false,
+			reasonKey: "popupUnsupportedPage",
+		};
+	}
+
+	if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+		if (isExtensionGalleryUrl(url)) {
+			return {
+				visible: true,
+				region: false,
+				fullPage: false,
+				reasonKey: "errorScreenshotScriptRestricted",
+			};
+		}
+
+		return {
+			visible: true,
+			region: true,
+			fullPage: true,
+			reasonKey: "",
+		};
+	}
+
+	if (parsed.protocol === "file:") {
+		if (!fileAccessAllowed) {
+			return {
+				visible: false,
+				region: false,
+				fullPage: false,
+				reasonKey: "errorFileUrlAccessRequired",
+			};
+		}
+
+		return {
+			visible: true,
+			region: true,
+			fullPage: true,
+			reasonKey: "",
+		};
+	}
+
+	return {
+		visible: false,
+		region: false,
+		fullPage: false,
+		reasonKey: "popupUnsupportedPage",
+	};
+}

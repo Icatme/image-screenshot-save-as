@@ -140,6 +140,10 @@ async function initialize() {
 	}
 
 	form.setAttribute("aria-busy", "false");
+
+	if (window.location?.hash === "#history") {
+		void openHistoryDialog({ refresh: false });
+	}
 }
 
 function bindEventListeners() {
@@ -189,15 +193,8 @@ function bindEventListeners() {
 		void clearHistory();
 	});
 
-	openHistoryButton.addEventListener("click", async () => {
-		historyPage = 1;
-		activityPage = 1;
-		await Promise.all([refreshHistory(), refreshActivity()]);
-		historyScroll.scrollTop = 0;
-		activityScroll.scrollTop = 0;
-		if (!historyDialog.open) {
-			historyDialog.showModal();
-		}
+	openHistoryButton.addEventListener("click", () => {
+		void openHistoryDialog();
 	});
 
 	closeHistoryButton.addEventListener("click", () => {
@@ -208,6 +205,30 @@ function bindEventListeners() {
 		if (event.target === historyDialog) {
 			historyDialog.close();
 		}
+	});
+
+	historyDialog.addEventListener("close", () => {
+		if (window.location?.hash === "#history") {
+			window.history?.replaceState?.(
+				null,
+				"",
+				`${window.location.pathname}${window.location.search}`,
+			);
+		}
+	});
+
+	window.addEventListener?.("hashchange", () => {
+		if (window.location?.hash === "#history") {
+			void openHistoryDialog();
+		}
+	});
+
+	chrome.runtime?.onMessage?.addListener?.((message, _sender, sendResponse) => {
+		if (message?.type === "OPEN_OPTIONS_HISTORY") {
+			void openHistoryDialog().then(() => sendResponse?.({ ok: true }));
+			return true;
+		}
+		return false;
 	});
 
 	historyTabButton.addEventListener("click", () => {
@@ -292,6 +313,22 @@ async function syncExternalSettings(changes) {
 		applySettings(latest);
 	} catch (error) {
 		showOperationErrors([["statusSettingsLoadFailed", error]]);
+	}
+}
+
+async function openHistoryDialog({ refresh = true } = {}) {
+	historyPage = 1;
+	activityPage = 1;
+	if (refresh) {
+		await Promise.all([refreshHistory(), refreshActivity()]);
+	} else {
+		renderHistoryPage();
+		renderActivityPage();
+	}
+	historyScroll.scrollTop = 0;
+	activityScroll.scrollTop = 0;
+	if (!historyDialog.open) {
+		historyDialog.showModal();
 	}
 }
 

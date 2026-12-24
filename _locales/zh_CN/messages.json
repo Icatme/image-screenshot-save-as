@@ -579,5 +579,17 @@
         "content": "$1"
       }
     }
+  },
+  "popupTitle": {
+    "message": "图片与截图另存为"
+  },
+  "popupUnsupportedPage": {
+    "message": "当前页面不支持网页截图。"
+  },
+  "popupUnsupportedOrFilePage": {
+    "message": "当前页面不支持网页截图。若是本地文件页面，请在扩展详情页启用“允许访问文件网址”。"
+  },
+  "popupErrorStartScreenshot": {
+    "message": "无法启动截图。"
   }
 }

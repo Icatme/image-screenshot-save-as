@@ -579,5 +579,17 @@
         "content": "$1"
       }
     }
+  },
+  "popupTitle": {
+    "message": "Bild & Screenshot speichern als"
+  },
+  "popupUnsupportedPage": {
+    "message": "Seiten-Screenshots sind auf dieser Seite nicht verfügbar."
+  },
+  "popupUnsupportedOrFilePage": {
+    "message": "Seiten-Screenshots sind auf dieser Seite nicht verfügbar. Aktiviere für lokale file://-Seiten in den Erweiterungsdetails \"Zugriff auf Datei-URLs zulassen\"."
+  },
+  "popupErrorStartScreenshot": {
+    "message": "Screenshot konnte nicht gestartet werden."
   }
 }

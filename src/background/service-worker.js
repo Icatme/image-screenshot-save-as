@@ -25,7 +25,11 @@ import {
 	getSourceImageBlob,
 	readDataUrlBlob,
 } from "../lib/image-source.js";
-import { isExtensionGalleryUrl } from "../lib/page-access.js";
+import {
+	getTabScreenshotAccess,
+	isAllowedFileSchemeAccess,
+	isExtensionGalleryUrl,
+} from "../lib/page-access.js";
 import { getSettings, saveSettings } from "../lib/settings.js";
 import {
 	captureScreenshotFrames,
@@ -74,6 +78,7 @@ const COPY_PATH_IMAGE_MENU_ID = "toggle:copy-path:image";
 const COPY_PATH_PAGE_MENU_ID = "toggle:copy-path:page";
 const PAGINATION_REQUEST_KEY = "screenshotPaginationRequest";
 const PAGINATION_PAGE = "src/pagination/pagination.html";
+const POPUP_PAGE = "src/popup/popup.html";
 // Throttle between captureVisibleTab calls to avoid overwhelming the API and allow
 // the page to settle after scrolling (Chrome's capture is not instantaneous).
 const CAPTURE_INTERVAL_MS = 550;
@@ -153,11 +158,13 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 	}
 });
 
-chrome.action.onClicked.addListener(() => {
-	void chrome.runtime.openOptionsPage();
-});
-
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+	if (message?.type === "START_SCREENSHOT") {
+		void handlePopupScreenshotRequest(message, _sender)
+			.then(() => sendResponse({ ok: true }))
+			.catch((error) => sendResponse({ ok: false, error: getErrorMessage(error) }));
+		return true;
+	}
 	if (message?.type === "GET_PAGED_SCREENSHOT_STATUS") {
 		void getPagedScreenshotStatus(message, _sender)
 			.then((request) => sendResponse({ ok: true, request }))
@@ -513,6 +520,95 @@ async function handleScreenshotMenuClick(command, info, tab) {
 		return;
 	}
 
+	await executeLeasedScreenshot(command, tab, pageUrl, leaseResult);
+}
+
+async function handlePopupScreenshotRequest(message, sender) {
+	await ensureRuntimeReady();
+	await refreshTranslations();
+	if (
+		sender?.url?.split("#")[0]?.split("?")[0] !==
+		chrome.runtime.getURL(POPUP_PAGE)
+	) {
+		throw new Error(t("popupErrorStartScreenshot"));
+	}
+
+	const mode = SCREENSHOT_MODES.find(({ id }) => id === message?.mode)?.id;
+	const format = FORMATS.find(({ id }) => id === message?.format)?.id;
+	if (!mode || !format) {
+		throw new Error(t("popupErrorStartScreenshot"));
+	}
+
+	const tab = await resolvePopupScreenshotTab(message);
+	if (tab?.id == null || tab?.windowId == null) {
+		throw new Error(t("errorScreenshotNoTab"));
+	}
+
+	const pageUrl = tab.url || "";
+	const fileAccessAllowed = await isAllowedFileSchemeAccess();
+	const access = getTabScreenshotAccess(pageUrl, { fileAccessAllowed });
+	const modeAllowed =
+		mode === "visible"
+			? access.visible
+			: mode === "region"
+				? access.region
+				: access.fullPage;
+	if (!modeAllowed) {
+		throw new Error(t(access.reasonKey || "popupUnsupportedPage"));
+	}
+
+	const lease = {
+		workerId: WORKER_INSTANCE_ID,
+		tabId: tab.id,
+		windowId: tab.windowId,
+		tabUrl: pageUrl,
+		startedAt: new Date().toISOString(),
+		pageState: null,
+	};
+	const leaseResult = await acquireScreenshotLease(lease);
+	if (!leaseResult.acquired) {
+		throw new Error(t("errorScreenshotAlreadyRunning"));
+	}
+
+	void executeLeasedScreenshot(
+		{ kind: "screenshot", mode, format },
+		tab,
+		pageUrl,
+		leaseResult,
+	).catch(reportBackgroundError);
+}
+
+async function resolvePopupScreenshotTab(message) {
+	if (Number.isInteger(message?.tabId)) {
+		const tab = await chrome.tabs.get(message.tabId).catch(() => null);
+		if (
+			tab?.id != null &&
+			tab?.windowId != null &&
+			tab.active !== false &&
+			(!Number.isInteger(message.windowId) || tab.windowId === message.windowId)
+		) {
+			return tab;
+		}
+	}
+
+	if (Number.isInteger(message?.windowId)) {
+		const [activeInWindow] = await chrome.tabs.query({
+			active: true,
+			windowId: message.windowId,
+		});
+		if (activeInWindow) {
+			return activeInWindow;
+		}
+	}
+
+	const [activeTab] = await chrome.tabs.query({
+		active: true,
+		lastFocusedWindow: true,
+	});
+	return activeTab || null;
+}
+
+async function executeLeasedScreenshot(command, tab, pageUrl, leaseResult) {
 	if (leaseResult.previousLease) {
 		await restoreScreenshotLease(leaseResult.previousLease);
 	}

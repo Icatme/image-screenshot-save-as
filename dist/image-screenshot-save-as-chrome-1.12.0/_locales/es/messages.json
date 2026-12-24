@@ -579,5 +579,17 @@
         "content": "$1"
       }
     }
+  },
+  "popupTitle": {
+    "message": "Guardar imagen y captura como"
+  },
+  "popupUnsupportedPage": {
+    "message": "Las capturas de página no están disponibles en esta página."
+  },
+  "popupUnsupportedOrFilePage": {
+    "message": "Las capturas de página no están disponibles en esta página. Para archivos locales file://, activa \"Permitir acceso a URL de archivo\" en los detalles de la extensión."
+  },
+  "popupErrorStartScreenshot": {
+    "message": "No se pudo iniciar la captura."
   }
 }

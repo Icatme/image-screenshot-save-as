@@ -1076,6 +1076,67 @@ test(
       assert.equal(result.mimeType, "image/webp");
       assert.equal(result.pixels[3], 0, "the transparent pixel must keep alpha=0");
       assert.ok(result.pixels[7] >= 250, "the opaque pixel must remain opaque");
+
+      const popupPage = await browser.newPage();
+      popupPage.on("pageerror", (error) => pageErrors.push(error.message));
+      await popupPage.setViewport({ width: 50, height: 50, deviceScaleFactor: 1 });
+      await popupPage.goto(
+        `chrome-extension://${extensionId}/src/popup/popup.html`,
+        { waitUntil: "networkidle0" },
+      );
+      await popupPage.waitForFunction(
+        () => document.querySelector("#popup-shell")?.getAttribute("aria-busy") === "false",
+      );
+      const popupIntrinsicWidth = await popupPage.evaluate(() => ({
+        bodyWidth: document.body.getBoundingClientRect().width,
+        shellWidth: document.querySelector("#popup-shell")?.getBoundingClientRect().width,
+      }));
+      assert.equal(popupIntrinsicWidth.bodyWidth, 248);
+      assert.equal(popupIntrinsicWidth.shellWidth, 248);
+
+      await popupPage.setViewport({ width: 248, height: 520, deviceScaleFactor: 1 });
+      const popupCheck = await popupPage.evaluate(() => ({
+        lang: document.documentElement.lang,
+        visibleLabel: document.querySelector("#screenshot-visible-label")?.textContent,
+        otherFormatsLabel: document.querySelector("#other-formats-label")?.textContent,
+        settingsLabel: document.querySelector("#open-settings-label")?.textContent,
+        clientWidth: document.documentElement.clientWidth,
+        scrollWidth: document.documentElement.scrollWidth,
+        shellHeight: document.querySelector("#popup-shell")?.getBoundingClientRect().height,
+      }));
+      assert.equal(popupCheck.lang, "zh-CN");
+      assert.equal(popupCheck.visibleLabel, "可视区域（PNG）");
+      assert.equal(popupCheck.otherFormatsLabel, "其他格式");
+      assert.equal(popupCheck.settingsLabel, "设置");
+      assert.ok(
+        popupCheck.scrollWidth <= popupCheck.clientWidth,
+        "popup must not overflow horizontally at 248px",
+      );
+      assert.ok(
+        popupCheck.shellHeight > 180 && popupCheck.shellHeight < 360,
+        `collapsed popup height should stay compact like a context menu (got ${popupCheck.shellHeight}px)`,
+      );
+      await popupPage.click("#copy-path-after-save");
+      await popupPage.waitForFunction(
+        () => document.querySelector("#copy-path-after-save")?.getAttribute("aria-checked") === "false",
+      );
+      await popupPage.click("#copy-path-after-save");
+      await popupPage.waitForFunction(
+        () => document.querySelector("#copy-path-after-save")?.getAttribute("aria-checked") === "true",
+      );
+      await popupPage.close();
+
+      const historyOptionsPage = await browser.newPage();
+      historyOptionsPage.on("pageerror", (error) => pageErrors.push(error.message));
+      await historyOptionsPage.goto(
+        `chrome-extension://${extensionId}/src/options/options.html#history`,
+        { waitUntil: "networkidle0" },
+      );
+      await historyOptionsPage.waitForFunction(
+        () => document.querySelector("#history-dialog")?.open === true,
+      );
+      await historyOptionsPage.close();
+
       assert.deepEqual(pageErrors, []);
     } finally {
       await browser?.close();
