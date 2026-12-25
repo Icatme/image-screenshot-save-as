@@ -90,6 +90,45 @@ test("JPEG conversion flattens transparency onto white before drawing", async ()
   });
 });
 
+test("PDF conversion flattens transparency onto white, encodes JPEG with jpgQuality, and wraps as application/pdf", async () => {
+  const minimalJpeg = new Uint8Array([
+    0xff, 0xd8,
+    0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0x01, 0x00, 0x02, 0x03,
+    0x01, 0x11, 0x00, 0x02, 0x11, 0x00, 0x03, 0x11, 0x00,
+    0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00, 0x00,
+    0xff, 0xd9,
+  ]);
+  const observations = installCanvasMocks();
+  const OriginalCanvas = globalThis.OffscreenCanvas;
+  globalThis.OffscreenCanvas = class extends OriginalCanvas {
+    async convertToBlob(options) {
+      observations.blobOptions = options;
+      return new Blob([minimalJpeg], { type: options.type });
+    }
+  };
+
+  const result = await convertImageBlob(new Blob(["source"]), "pdf", {
+    jpgQuality: 0.88,
+    webpQuality: 0.7,
+  });
+
+  assert.deepEqual(observations.contextOptions, { alpha: false });
+  assert.deepEqual(observations.operations.slice(0, 3), [
+    ["fillStyle", "#ffffff"],
+    ["fillRect", 0, 0, 2, 1],
+    ["drawImage", 0, 0, 2, 1],
+  ]);
+  assert.deepEqual(observations.blobOptions, {
+    type: "image/jpeg",
+    quality: 0.88,
+  });
+  assert.equal(result.mimeType, "application/pdf");
+  assert.equal(result.blob.type, "application/pdf");
+  const header = new TextDecoder("latin1").decode(await result.blob.slice(0, 8).arrayBuffer());
+  assert.equal(header, "%PDF-1.4");
+  assert.equal(observations.bitmapClosed, true);
+});
+
 test("unsupported formats fail before decoding", async () => {
   let decodeCalled = false;
   globalThis.createImageBitmap = async () => {

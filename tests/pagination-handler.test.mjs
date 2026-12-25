@@ -451,9 +451,9 @@ test("screenshot menu promotes the default format, nests other formats, and expo
       ],
     );
     const otherFormatGroups = state.menus.filter(({ parentId }) => parentId === "screenshot-other-formats");
-    assert.deepEqual(otherFormatGroups.map(({ id }) => id), ["screenshot-other-format:jpg", "screenshot-other-format:webp"]);
+    assert.deepEqual(otherFormatGroups.map(({ id }) => id), ["screenshot-other-format:jpg", "screenshot-other-format:webp", "screenshot-other-format:pdf"]);
     assert.ok(state.menus.every(({ id }) => !id.startsWith("screenshot-layout:") && !id.includes("full-page-a4") && !id.includes("full-page-longest")));
-    assert.equal(state.menus.filter(({ id }) => id.startsWith("screenshot:full-page:")).length, 3);
+    assert.equal(state.menus.filter(({ id }) => id.startsWith("screenshot:full-page:")).length, 4);
     assert.equal(state.menus.find(({ id }) => id === "toggle:copy-path:page")?.checked, true);
     const request = await state.open();
     assert.equal(request.action, "copy-path");

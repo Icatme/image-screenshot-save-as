@@ -13,6 +13,7 @@ const FORMATS = [
 	{ id: "png", title: "PNG" },
 	{ id: "jpg", title: "JPG" },
 	{ id: "webp", title: "WebP" },
+	{ id: "pdf", title: "PDF" },
 ];
 
 const SCREENSHOT_MODES = [

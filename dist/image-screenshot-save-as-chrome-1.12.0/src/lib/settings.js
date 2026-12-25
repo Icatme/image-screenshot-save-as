@@ -1,6 +1,6 @@
 import { normalizeLocaleOverride } from "./i18n.js";
 
-const SUPPORTED_SCREENSHOT_FORMATS = new Set(["png", "jpg", "webp"]);
+const SUPPORTED_SCREENSHOT_FORMATS = new Set(["png", "jpg", "webp", "pdf"]);
 
 export const DEFAULT_SETTINGS = {
   jpgQuality: 0.92,

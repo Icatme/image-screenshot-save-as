@@ -1459,6 +1459,7 @@ test("context menus flatten actions, promote default screenshot format, and sync
 				{ id: "image:png", type: undefined, checked: undefined },
 				{ id: "image:jpg", type: undefined, checked: undefined },
 				{ id: "image:webp", type: undefined, checked: undefined },
+				{ id: "image:pdf", type: undefined, checked: undefined },
 				{ id: "image:original", type: undefined, checked: undefined },
 				{ id: "image:copy-path-separator", type: "separator", checked: undefined },
 				{ id: "toggle:copy-path:image", type: "checkbox", checked: true },
@@ -1486,7 +1487,7 @@ test("context menus flatten actions, promote default screenshot format, and sync
 			createdMenus
 				.filter((menu) => menu.parentId === "screenshot-other-formats")
 				.map((menu) => menu.id),
-			["screenshot-other-format:jpg", "screenshot-other-format:webp"],
+			["screenshot-other-format:jpg", "screenshot-other-format:webp", "screenshot-other-format:pdf"],
 		);
 
 		menuClickListener({ menuItemId: "screenshot:visible:png", pageUrl: tab.url }, tab);
@@ -1550,7 +1551,7 @@ test("context menus flatten actions, promote default screenshot format, and sync
 			createdMenus
 				.filter((menu) => menu.parentId === "screenshot-other-formats")
 				.map((menu) => menu.id),
-			["screenshot-other-format:png", "screenshot-other-format:webp"],
+			["screenshot-other-format:png", "screenshot-other-format:webp", "screenshot-other-format:pdf"],
 		);
 		assert.equal(
 			createdMenus.find((menu) => menu.id === "toggle:copy-path:page")?.checked,
@@ -1917,6 +1918,675 @@ test("popup START_SCREENSHOT validates sender and triggers visible capture", asy
 		]);
 		assert.equal(localStorage.state.saveHistory[0].format, "jpg");
 		assert.equal(localStorage.state.saveHistory[0].screenshotMode, "visible");
+	} finally {
+		globalThis.setTimeout = originalSetTimeout;
+		if (originalCreateImageBitmap === undefined) {
+			delete globalThis.createImageBitmap;
+		} else {
+			globalThis.createImageBitmap = originalCreateImageBitmap;
+		}
+		if (originalOffscreenCanvas === undefined) {
+			delete globalThis.OffscreenCanvas;
+		} else {
+			globalThis.OffscreenCanvas = originalOffscreenCanvas;
+		}
+		delete globalThis.chrome;
+	}
+});
+
+test("full-page PDF screenshot splits automatically into a single multi-page A4 PDF and copies path", async () => {
+	let menuClickListener;
+	const downloadCalls = [];
+	const uploadedChunks = [];
+	const copiedTexts = [];
+	const createdTabs = [];
+	const canvasSizes = [];
+	const tab = {
+		id: 88,
+		windowId: 9,
+		active: true,
+		title: "Quarterly Report",
+		url: "https://example.test/report",
+	};
+	const originalCreateImageBitmap = globalThis.createImageBitmap;
+	const originalOffscreenCanvas = globalThis.OffscreenCanvas;
+	const originalSetTimeout = globalThis.setTimeout;
+
+	function makeTestJpeg(width, height) {
+		return new Uint8Array([
+			0xff, 0xd8,
+			0xff, 0xc0, 0x00, 0x11, 0x08,
+			(height >> 8) & 0xff, height & 0xff,
+			(width >> 8) & 0xff, width & 0xff,
+			0x03, 0x01, 0x11, 0x00, 0x02, 0x11, 0x00, 0x03, 0x11, 0x00,
+			0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00, 0x00,
+			0xff, 0xd9,
+		]);
+	}
+
+	globalThis.setTimeout = (callback, delay, ...args) => {
+		if (delay === 8000) {
+			return 0;
+		}
+		return originalSetTimeout(callback, delay <= 550 ? 0 : delay, ...args);
+	};
+	globalThis.createImageBitmap = async () => ({
+		width: 100,
+		height: 150,
+		close() {},
+	});
+	globalThis.OffscreenCanvas = class {
+		constructor(width, height) {
+			this.width = width;
+			this.height = height;
+			canvasSizes.push([width, height]);
+		}
+		getContext() {
+			return {
+				fillStyle: "",
+				fillRect() {},
+				drawImage() {},
+			};
+		}
+		async convertToBlob(options) {
+			assert.equal(options.type, "image/jpeg");
+			return new Blob([makeTestJpeg(this.width, this.height)], { type: options.type });
+		}
+	};
+
+	const localStorage = createStorageArea();
+	const sessionStorage = createStorageArea();
+	globalThis.chrome = {
+		runtime: {
+			onInstalled: { addListener() {} },
+			onStartup: { addListener() {} },
+			onMessage: { addListener() {} },
+			getURL(resource) {
+				return resource.startsWith("_locales/")
+					? `data:application/json,${encodeURIComponent("{}")}`
+					: `chrome-extension://test/${resource}`;
+			},
+			async getContexts() {
+				return [{}];
+			},
+			async sendMessage(message) {
+				if (message.type === "APPEND_BLOB_URL_CHUNK") {
+					uploadedChunks.push(message.base64);
+					return { ok: true };
+				}
+				if (message.type === "COMMIT_BLOB_URL") {
+					return { ok: true, url: "blob:full-page-pdf" };
+				}
+				if (message.type === "WRITE_TEXT") {
+					copiedTexts.push(message.text);
+					return { ok: true };
+				}
+				if (message.type === "GET_OFFSCREEN_STATUS") {
+					return { ok: true, activeOperations: 0, blobUrlCount: 0 };
+				}
+				return { ok: true };
+			},
+		},
+		i18n: {
+			getUILanguage: () => "en",
+			getMessage: (key) => key,
+		},
+		contextMenus: {
+			onClicked: {
+				addListener(listener) {
+					menuClickListener = listener;
+				},
+			},
+		},
+		downloads: {
+			onChanged: { addListener() {} },
+			async download(options) {
+				downloadCalls.push(options);
+				return 991;
+			},
+			async search() {
+				return [
+					{
+						id: 991,
+						state: "complete",
+						filename: "C:\\Downloads\\Quarterly-Report-full-page-screenshot.pdf",
+					},
+				];
+			},
+			async cancel() {},
+		},
+		tabs: {
+			async create(options) {
+				createdTabs.push(options);
+				return { id: 999 };
+			},
+			async query() {
+				return [tab];
+			},
+			async captureVisibleTab() {
+				return "data:image/png;base64,AA==";
+			},
+		},
+		scripting: {
+			async executeScript({ func, args }) {
+				switch (func.name) {
+					case "preparePageForScreenshot":
+						return [
+							{
+								documentId: "doc-pdf",
+								result: {
+									recoveryToken: "tok-pdf",
+									scrollTarget: "window",
+									originalScrollX: 0,
+									originalScrollY: 0,
+									viewportWidth: 100,
+									viewportHeight: 150,
+									pageHeight: 350,
+									maxScrollY: 200,
+									devicePixelRatio: 1,
+								},
+							},
+						];
+					case "scrollPageForScreenshot":
+						return [{ result: { scrollY: args[1] } }];
+					case "isPagePreparedForScreenshot":
+					case "restorePageAfterScreenshot":
+						return [{ result: true }];
+					default:
+						throw new Error(`Unexpected script: ${func.name}`);
+				}
+			},
+		},
+		storage: {
+			local: localStorage,
+			session: sessionStorage,
+			sync: createStorageArea({ localeOverride: "auto", copyPathAfterSave: true }),
+			onChanged: { addListener() {} },
+		},
+		action: {
+			async setTitle() {},
+			async setBadgeText() {},
+			async setBadgeBackgroundColor() {},
+		},
+		notifications: {
+			async create(id) {
+				return id;
+			},
+		},
+		offscreen: {
+			async createDocument() {},
+			async closeDocument() {},
+		},
+	};
+
+	try {
+		await import(
+			`../src/background/service-worker.js?full-page-pdf=${crypto.randomUUID()}`
+		);
+		menuClickListener(
+			{ menuItemId: "screenshot:full-page:pdf", pageUrl: tab.url },
+			tab,
+		);
+		await waitUntil(
+			() => localStorage.state.saveHistory?.length === 1,
+			"Full-page PDF screenshot did not complete.",
+		);
+
+		assert.equal(createdTabs.length, 0);
+		// A4 page height for width 100 is round(100 * 297 / 210) = 141px -> 350px spans 3 A4 pages
+		assert.deepEqual(canvasSizes, [
+			[100, 141],
+			[100, 141],
+			[100, 141],
+		]);
+		assert.deepEqual(downloadCalls, [
+			{
+				url: "blob:full-page-pdf",
+				filename: "Quarterly-Report-full-page-screenshot.pdf",
+				saveAs: true,
+				conflictAction: "uniquify",
+			},
+		]);
+		const pdfBytes = Buffer.from(uploadedChunks.join(""), "base64");
+		const pdfText = pdfBytes.toString("latin1");
+		assert.ok(pdfText.startsWith("%PDF-1.4\n"));
+		assert.match(pdfText, /\/Count 3/);
+		assert.equal((pdfText.match(/\/MediaBox \[0 0 595\.28 841\.89\]/g) || []).length, 3);
+		assert.equal(localStorage.state.saveHistory[0].format, "pdf");
+		assert.deepEqual(copiedTexts, ["C:\\Downloads\\Quarterly-Report-full-page-screenshot.pdf"]);
+	} finally {
+		globalThis.setTimeout = originalSetTimeout;
+		if (originalCreateImageBitmap === undefined) {
+			delete globalThis.createImageBitmap;
+		} else {
+			globalThis.createImageBitmap = originalCreateImageBitmap;
+		}
+		if (originalOffscreenCanvas === undefined) {
+			delete globalThis.OffscreenCanvas;
+		} else {
+			globalThis.OffscreenCanvas = originalOffscreenCanvas;
+		}
+		delete globalThis.chrome;
+	}
+});
+
+test("image:pdf and screenshot:region:pdf save single-page image-size PDFs and release canvas before PDF assembly", async () => {
+	let menuClickListener;
+	const downloadCalls = [];
+	const uploadedByCommit = [];
+	let currentChunks = [];
+	let bitmapCloseCount = 0;
+	const tab = {
+		id: 94,
+		windowId: 11,
+		active: true,
+		title: "Diagram Page",
+		url: "https://example.test/diagram",
+	};
+	const originalFetch = globalThis.fetch;
+	const originalCreateImageBitmap = globalThis.createImageBitmap;
+	const originalOffscreenCanvas = globalThis.OffscreenCanvas;
+	const originalSetTimeout = globalThis.setTimeout;
+
+	function makeTestJpeg(width, height) {
+		return new Uint8Array([
+			0xff, 0xd8,
+			0xff, 0xc0, 0x00, 0x11, 0x08,
+			(height >> 8) & 0xff, height & 0xff,
+			(width >> 8) & 0xff, width & 0xff,
+			0x03, 0x01, 0x11, 0x00, 0x02, 0x11, 0x00, 0x03, 0x11, 0x00,
+			0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00, 0x00,
+			0xff, 0xd9,
+		]);
+	}
+
+	globalThis.setTimeout = (callback, delay, ...args) => {
+		if (delay === 8000) {
+			return 0;
+		}
+		return originalSetTimeout(callback, delay <= 550 ? 0 : delay, ...args);
+	};
+	globalThis.fetch = async (url) => {
+		if (String(url).startsWith("data:application/json,")) {
+			return originalFetch(url);
+		}
+		return new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), {
+			status: 200,
+			headers: { "content-type": "image/png" },
+		});
+	};
+	globalThis.createImageBitmap = async () => ({
+		width: 400,
+		height: 200,
+		close() {
+			bitmapCloseCount += 1;
+		},
+	});
+	globalThis.OffscreenCanvas = class {
+		constructor(width, height) {
+			this.width = width;
+			this.height = height;
+		}
+		getContext(_kind, options) {
+			assert.deepEqual(options, { alpha: false });
+			return {
+				fillStyle: "",
+				fillRect() {},
+				drawImage() {},
+			};
+		}
+		async convertToBlob(options) {
+			assert.equal(options.type, "image/jpeg");
+			return new Blob([makeTestJpeg(this.width, this.height)], { type: options.type });
+		}
+	};
+
+	const localStorage = createStorageArea();
+	const sessionStorage = createStorageArea();
+	let nextDownloadId = 980;
+	globalThis.chrome = {
+		runtime: {
+			onInstalled: { addListener() {} },
+			onStartup: { addListener() {} },
+			onMessage: { addListener() {} },
+			getURL(resource) {
+				return resource.startsWith("_locales/")
+					? `data:application/json,${encodeURIComponent("{}")}`
+					: `chrome-extension://test/${resource}`;
+			},
+			async getContexts() {
+				return [{}];
+			},
+			async sendMessage(message) {
+				if (message.type === "BEGIN_BLOB_URL") {
+					currentChunks = [];
+					assert.equal(message.mimeType, "application/pdf");
+					return { ok: true };
+				}
+				if (message.type === "APPEND_BLOB_URL_CHUNK") {
+					currentChunks.push(message.base64);
+					return { ok: true };
+				}
+				if (message.type === "COMMIT_BLOB_URL") {
+					uploadedByCommit.push(Buffer.from(currentChunks.join(""), "base64").toString("latin1"));
+					return { ok: true, url: `blob:pdf-${uploadedByCommit.length}` };
+				}
+				if (message.type === "GET_OFFSCREEN_STATUS") {
+					return { ok: true, activeOperations: 0, blobUrlCount: 0 };
+				}
+				return { ok: true };
+			},
+		},
+		i18n: {
+			getUILanguage: () => "en",
+			getMessage: (key) => key,
+		},
+		contextMenus: {
+			onClicked: {
+				addListener(listener) {
+					menuClickListener = listener;
+				},
+			},
+		},
+		downloads: {
+			onChanged: { addListener() {} },
+			async download(options) {
+				const id = ++nextDownloadId;
+				downloadCalls.push({ id, ...options });
+				return id;
+			},
+			async search({ id }) {
+				const match = downloadCalls.find((entry) => entry.id === id);
+				return [{ id, state: "complete", filename: `C:\\Downloads\\${match.filename}` }];
+			},
+			async cancel() {},
+		},
+		tabs: {
+			async query() {
+				return [tab];
+			},
+			async captureVisibleTab() {
+				return "data:image/png;base64,AA==";
+			},
+		},
+		scripting: {
+			async executeScript() {
+				return [
+					{
+						result: {
+							x: 10,
+							y: 20,
+							width: 100,
+							height: 50,
+							viewportWidth: 200,
+							viewportHeight: 100,
+						},
+					},
+				];
+			},
+		},
+		storage: {
+			local: localStorage,
+			session: sessionStorage,
+			sync: createStorageArea({ localeOverride: "auto", copyPathAfterSave: false }),
+			onChanged: { addListener() {} },
+		},
+		action: {
+			async setTitle() {},
+			async setBadgeText() {},
+			async setBadgeBackgroundColor() {},
+		},
+		notifications: {
+			async create(id) {
+				return id;
+			},
+		},
+		offscreen: {
+			async createDocument() {},
+			async closeDocument() {},
+		},
+	};
+
+	try {
+		await import(
+			`../src/background/service-worker.js?image-and-region-pdf=${crypto.randomUUID()}`
+		);
+		menuClickListener(
+			{
+				menuItemId: "image:pdf",
+				srcUrl: "https://cdn.example.test/charts/arch.png",
+				pageUrl: tab.url,
+				frameId: 0,
+			},
+			tab,
+		);
+		await waitUntil(() => localStorage.state.saveHistory?.length === 1, "image:pdf did not complete.");
+
+		menuClickListener(
+			{
+				menuItemId: "screenshot:region:pdf",
+				pageUrl: tab.url,
+			},
+			tab,
+		);
+		await waitUntil(() => localStorage.state.saveHistory?.length === 2, "screenshot:region:pdf did not complete.");
+
+		assert.equal(downloadCalls[0].filename, "arch.pdf");
+		assert.match(uploadedByCommit[0], /\/Count 1/);
+		assert.match(uploadedByCommit[0], /\/MediaBox \[0 0 300 150\]/);
+
+		assert.equal(downloadCalls[1].filename, "Diagram-Page-selected-area-screenshot.pdf");
+		assert.match(uploadedByCommit[1], /\/Count 1/);
+		// Region 100x50 in 200x100 viewport on 400x200 bitmap -> 200x100 px -> 150x75 pt
+		assert.match(uploadedByCommit[1], /\/MediaBox \[0 0 150 75\]/);
+		assert.equal(bitmapCloseCount, 2);
+	} finally {
+		globalThis.fetch = originalFetch;
+		globalThis.setTimeout = originalSetTimeout;
+		if (originalCreateImageBitmap === undefined) {
+			delete globalThis.createImageBitmap;
+		} else {
+			globalThis.createImageBitmap = originalCreateImageBitmap;
+		}
+		if (originalOffscreenCanvas === undefined) {
+			delete globalThis.OffscreenCanvas;
+		} else {
+			globalThis.OffscreenCanvas = originalOffscreenCanvas;
+		}
+		delete globalThis.chrome;
+	}
+});
+
+test("full-page PDF screenshot saves captured A4 pages as a partial PDF when scrolling stalls", async () => {
+	let menuClickListener;
+	const downloadCalls = [];
+	const uploadedChunks = [];
+	const tab = {
+		id: 95,
+		windowId: 12,
+		active: true,
+		title: "Stalled Report",
+		url: "https://example.test/stalled",
+	};
+	const originalCreateImageBitmap = globalThis.createImageBitmap;
+	const originalOffscreenCanvas = globalThis.OffscreenCanvas;
+	const originalSetTimeout = globalThis.setTimeout;
+
+	function makeTestJpeg(width, height) {
+		return new Uint8Array([
+			0xff, 0xd8,
+			0xff, 0xc0, 0x00, 0x11, 0x08,
+			(height >> 8) & 0xff, height & 0xff,
+			(width >> 8) & 0xff, width & 0xff,
+			0x03, 0x01, 0x11, 0x00, 0x02, 0x11, 0x00, 0x03, 0x11, 0x00,
+			0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00, 0x00,
+			0xff, 0xd9,
+		]);
+	}
+
+	globalThis.setTimeout = (callback, delay, ...args) => {
+		if (delay === 8000) {
+			return 0;
+		}
+		return originalSetTimeout(callback, delay <= 550 ? 0 : delay, ...args);
+	};
+	globalThis.createImageBitmap = async () => ({
+		width: 100,
+		height: 150,
+		close() {},
+	});
+	globalThis.OffscreenCanvas = class {
+		constructor(width, height) {
+			this.width = width;
+			this.height = height;
+		}
+		getContext() {
+			return { fillStyle: "", fillRect() {}, drawImage() {} };
+		}
+		async convertToBlob(options) {
+			return new Blob([makeTestJpeg(this.width, this.height)], { type: options.type });
+		}
+	};
+
+	const localStorage = createStorageArea();
+	const sessionStorage = createStorageArea();
+	globalThis.chrome = {
+		runtime: {
+			onInstalled: { addListener() {} },
+			onStartup: { addListener() {} },
+			onMessage: { addListener() {} },
+			getURL(resource) {
+				return resource.startsWith("_locales/")
+					? `data:application/json,${encodeURIComponent("{}")}`
+					: `chrome-extension://test/${resource}`;
+			},
+			async getContexts() {
+				return [{}];
+			},
+			async sendMessage(message) {
+				if (message.type === "APPEND_BLOB_URL_CHUNK") {
+					uploadedChunks.push(message.base64);
+					return { ok: true };
+				}
+				if (message.type === "COMMIT_BLOB_URL") {
+					return { ok: true, url: "blob:partial-pdf" };
+				}
+				if (message.type === "GET_OFFSCREEN_STATUS") {
+					return { ok: true, activeOperations: 0, blobUrlCount: 0 };
+				}
+				return { ok: true };
+			},
+		},
+		i18n: {
+			getUILanguage: () => "en",
+			getMessage: (key) => key,
+		},
+		contextMenus: {
+			onClicked: {
+				addListener(listener) {
+					menuClickListener = listener;
+				},
+			},
+		},
+		downloads: {
+			onChanged: { addListener() {} },
+			async download(options) {
+				downloadCalls.push(options);
+				return 995;
+			},
+			async search() {
+				return [
+					{
+						id: 995,
+						state: "complete",
+						filename: "C:\\Downloads\\Stalled-Report-full-page-screenshot-partial.pdf",
+					},
+				];
+			},
+			async cancel() {},
+		},
+		tabs: {
+			async query() {
+				return [tab];
+			},
+			async captureVisibleTab() {
+				return "data:image/png;base64,AA==";
+			},
+		},
+		scripting: {
+			async executeScript({ func }) {
+				switch (func.name) {
+					case "preparePageForScreenshot":
+						return [
+							{
+								documentId: "doc-stalled-pdf",
+								result: {
+									recoveryToken: "tok-stalled-pdf",
+									scrollTarget: "window",
+									originalScrollX: 0,
+									originalScrollY: 0,
+									viewportWidth: 100,
+									viewportHeight: 150,
+									pageHeight: 350,
+									maxScrollY: 200,
+									devicePixelRatio: 1,
+								},
+							},
+						];
+					case "scrollPageForScreenshot":
+						// Always stay at scrollY=0 so the second frame stalls after 150px painted (1 full A4 page + 9px on page 2)
+						return [{ result: { scrollY: 0 } }];
+					case "isPagePreparedForScreenshot":
+					case "restorePageAfterScreenshot":
+						return [{ result: true }];
+					default:
+						throw new Error(`Unexpected script: ${func.name}`);
+				}
+			},
+		},
+		storage: {
+			local: localStorage,
+			session: sessionStorage,
+			sync: createStorageArea({ localeOverride: "auto", copyPathAfterSave: false }),
+			onChanged: { addListener() {} },
+		},
+		action: {
+			async setTitle() {},
+			async setBadgeText() {},
+			async setBadgeBackgroundColor() {},
+		},
+		notifications: {
+			async create(id) {
+				return id;
+			},
+		},
+		offscreen: {
+			async createDocument() {},
+			async closeDocument() {},
+		},
+	};
+
+	try {
+		await import(
+			`../src/background/service-worker.js?partial-pdf=${crypto.randomUUID()}`
+		);
+		menuClickListener(
+			{ menuItemId: "screenshot:full-page:pdf", pageUrl: tab.url },
+			tab,
+		);
+		await waitUntil(
+			() => localStorage.state.saveHistory?.length === 1,
+			"Partial full-page PDF screenshot did not complete.",
+		);
+
+		assert.equal(downloadCalls[0].filename, "Stalled-Report-full-page-screenshot-partial.pdf");
+		const pdfText = Buffer.from(uploadedChunks.join(""), "base64").toString("latin1");
+		assert.match(pdfText, /\/Count 2/);
+		assert.equal(localStorage.state.saveHistory[0].format, "pdf");
+		assert.equal(localStorage.state.saveHistory[0].partialCapture, true);
+		assert.equal(localStorage.state.saveHistory[0].partialReason, "scroll_stalled");
+		assert.equal(localStorage.state.saveHistory[0].capturedHeight, 150);
+		assert.equal(localStorage.state.saveHistory[0].totalHeight, 350);
 	} finally {
 		globalThis.setTimeout = originalSetTimeout;
 		if (originalCreateImageBitmap === undefined) {

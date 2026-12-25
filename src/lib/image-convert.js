@@ -7,6 +7,7 @@ import {
   getImageMimeType,
   prepareCanvasForEncoding
 } from "./image-encoding.js";
+import { convertJpegBlobToPdfBlob } from "./pdf-writer.js";
 
 export const MAX_IMAGE_EDGE = 16384;
 export const MAX_IMAGE_PIXELS = 80_000_000;
@@ -104,19 +105,37 @@ export async function convertImageBlob(sourceBlob, format, settings) {
     prepareCanvasForEncoding(context, format, bitmap.width, bitmap.height);
     context.drawImage(bitmap, 0, 0, bitmap.width, bitmap.height);
 
-    const blob = await canvas.convertToBlob(getImageEncodeOptions(format, settings));
-    if (!blob?.size || blob.type !== mimeType) {
+    const width = bitmap.width;
+    const height = bitmap.height;
+    const encodeOptions = getImageEncodeOptions(format, settings);
+    const encodedBlob = await canvas.convertToBlob(encodeOptions);
+    if (!encodedBlob?.size || encodedBlob.type !== encodeOptions.type) {
       throw new ImageProcessingError(
         IMAGE_ERROR_CODES.IMAGE_ENCODE_FAILED,
         "This image could not be encoded in the requested format."
       );
     }
 
+    canvas.width = 0;
+    canvas.height = 0;
+    canvas = null;
+    bitmap.close();
+    bitmap = null;
+
+    const blob =
+      format === "pdf"
+        ? await convertJpegBlobToPdfBlob(encodedBlob, {
+            width,
+            height,
+            pageMode: "image-size"
+          })
+        : encodedBlob;
+
     return {
       blob,
       mimeType,
-      width: bitmap.width,
-      height: bitmap.height
+      width,
+      height
     };
   } catch (error) {
     if (error instanceof ImageProcessingError) {

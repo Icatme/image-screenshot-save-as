@@ -56,6 +56,14 @@ test("buildDownloadPath preserves safe original image extensions such as gif", (
     }),
     "logo.svg",
   );
+  assert.equal(
+    buildDownloadPath({
+      srcUrl: "https://example.test/charts/diagram.png",
+      pageTitle: "ignored",
+      format: "pdf",
+    }),
+    "diagram.pdf",
+  );
 });
 
 test("buildDownloadPath falls back to a safe default and format", () => {
@@ -96,6 +104,16 @@ test("buildScreenshotDownloadPath distinguishes screenshot modes", () => {
       format: "webp",
     }),
     "Dashboard-selected-area-screenshot.webp",
+  );
+  assert.equal(
+    buildScreenshotDownloadPath({
+      pageTitle: "Quarterly report",
+      pageUrl: "https://example.test/report",
+      mode: "full-page",
+      format: "pdf",
+      partial: true,
+    }),
+    "Quarterly-report-full-page-screenshot-partial.pdf",
   );
 });
 

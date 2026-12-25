@@ -270,7 +270,14 @@ test("popup promotes default screenshot format and expands other formats submenu
 			const submenuButtons = state
 				.get("other-formats-submenu")
 				.children.filter((child) => child.tagName === "button");
-			assert.equal(submenuButtons.length, 6);
+			assert.equal(submenuButtons.length, 9);
+			assert.ok(
+				submenuButtons.some(
+					(button) =>
+						button.dataset.format === "pdf" &&
+						button.dataset.mode === "full-page",
+				),
+			);
 			const jpgFullPage = submenuButtons.find(
 				(button) =>
 					button.dataset.format === "jpg" &&

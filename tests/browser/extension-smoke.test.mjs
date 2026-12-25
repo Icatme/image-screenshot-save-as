@@ -1065,10 +1065,25 @@ test(
         bitmap.close();
         const pixels = [...inspectionContext.getImageData(0, 0, 2, 1).data];
 
+        const convertedPdf = await convertImageBlob(sourceBlob, "pdf", {
+          jpgQuality: 0.92,
+          webpQuality: 1,
+        });
+        const pdfText = new TextDecoder("latin1").decode(
+          await convertedPdf.blob.arrayBuffer(),
+        );
+
         return {
           manifestVersion: chrome.runtime.getManifest().version,
           mimeType: converted.blob.type,
           pixels,
+          pdfMimeType: convertedPdf.blob.type,
+          pdfStartsWithHeader: pdfText.startsWith("%PDF-1.4\n"),
+          pdfEndsWithEof: pdfText.endsWith("%%EOF\n"),
+          pdfHasDctImage: /\/Width 2 \/Height 1 \/ColorSpace \/DeviceRGB \/BitsPerComponent 8 \/Filter \/DCTDecode/.test(
+            pdfText,
+          ),
+          pdfHasMediaBox: /\/MediaBox \[0 0 1\.5 0\.75\]/.test(pdfText),
         };
       });
 
@@ -1076,6 +1091,11 @@ test(
       assert.equal(result.mimeType, "image/webp");
       assert.equal(result.pixels[3], 0, "the transparent pixel must keep alpha=0");
       assert.ok(result.pixels[7] >= 250, "the opaque pixel must remain opaque");
+      assert.equal(result.pdfMimeType, "application/pdf");
+      assert.equal(result.pdfStartsWithHeader, true);
+      assert.equal(result.pdfEndsWithEof, true);
+      assert.equal(result.pdfHasDctImage, true);
+      assert.equal(result.pdfHasMediaBox, true);
 
       const popupPage = await browser.newPage();
       popupPage.on("pageerror", (error) => pageErrors.push(error.message));
@@ -1116,6 +1136,39 @@ test(
         popupCheck.shellHeight > 180 && popupCheck.shellHeight < 360,
         `collapsed popup height should stay compact like a context menu (got ${popupCheck.shellHeight}px)`,
       );
+      const expandedPopupCheck = await popupPage.evaluate(() => {
+        const submenu = document.querySelector("#other-formats-submenu");
+        const notice = document.querySelector("#status-banner");
+        const prevSubmenuHidden = submenu.hidden;
+        const prevNoticeHidden = notice.hidden;
+        submenu.hidden = false;
+        notice.hidden = true;
+        const result = {
+          submenuButtons: submenu.querySelectorAll("button").length,
+          hasPdfFullPage: Boolean(
+            submenu.querySelector(
+              'button[data-format="pdf"][data-mode="full-page"]',
+            ),
+          ),
+          clientWidth: document.documentElement.clientWidth,
+          scrollWidth: document.documentElement.scrollWidth,
+          shellHeight: document.querySelector("#popup-shell")?.getBoundingClientRect().height,
+        };
+        submenu.hidden = prevSubmenuHidden;
+        notice.hidden = prevNoticeHidden;
+        return result;
+      });
+      assert.equal(expandedPopupCheck.submenuButtons, 9);
+      assert.equal(expandedPopupCheck.hasPdfFullPage, true);
+      assert.ok(
+        expandedPopupCheck.scrollWidth <= expandedPopupCheck.clientWidth,
+        "expanded popup must not overflow horizontally at 248px",
+      );
+      assert.ok(
+        expandedPopupCheck.shellHeight < 600,
+        `expanded popup should fit within Chrome's 600px popup ceiling (got ${expandedPopupCheck.shellHeight}px)`,
+      );
+
       await popupPage.click("#copy-path-after-save");
       await popupPage.waitForFunction(
         () => document.querySelector("#copy-path-after-save")?.getAttribute("aria-checked") === "false",

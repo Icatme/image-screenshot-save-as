@@ -1,13 +1,13 @@
 # Image & Screenshot Save As
 
-一个 Chrome Manifest V3 扩展，为网页图片和网页截图提供 PNG、JPG、WebP 另存为能力。图片读取、转码和截图拼接均在本机浏览器内完成；扩展不上传图片，也不加载远程代码。
+一个 Chrome Manifest V3 扩展，为网页图片和网页截图提供 PNG、JPG、WebP、PDF 另存为能力。图片读取、转码、PDF 封装和截图拼接均在本机浏览器内完成；扩展不上传图片，也不加载远程代码。
 
 要求 Chrome 116 或更高版本。
 
 ## 功能
 
-- 图片右键：`Image Save As > PNG / JPG / WebP / Save original`（点击格式直接转码保存；`Save original` 原样保存原始字节以保留 GIF 等动图或 SVG 源文件），底部带可勾选的 `Copy file path after saving`（默认开启）
-- 页面右键：`Page Screenshot As > Visible Page / Select Area / Full Page` 直接按默认截图格式（默认 PNG，可在设置页切换）保存，非默认格式收纳在 `Other formats` 下，底部同步 `Copy file path after saving` 勾选框；菜单不重复列出分页方式
+- 图片右键：`Image Save As > PNG / JPG / WebP / PDF / Save original`（点击格式直接转码保存，PDF 按原图尺寸生成单页本地图像 PDF；`Save original` 原样保存原始字节以保留 GIF 等动图或 SVG 源文件），底部带可勾选的 `Copy file path after saving`（默认开启）
+- 页面右键：`Page Screenshot As > Visible Page / Select Area / Full Page` 直接按默认截图格式（默认 PNG，可在设置页切换为 JPG / WebP / PDF）保存，非默认格式收纳在 `Other formats` 下，底部同步 `Copy file path after saving` 勾选框；整页 PDF 自动按 A4 比例分页生成单个多页 PDF 文件，菜单不重复列出分页方式
 - 超过单张限制时先显示分页选择和预计张数，不自动分页、不缩小图片；用户也可取消
 - JPG、WebP 导出质量设置；PNG 始终无损
 - 可选择每次显示系统“另存为”窗口，或静默保存到浏览器默认下载目录

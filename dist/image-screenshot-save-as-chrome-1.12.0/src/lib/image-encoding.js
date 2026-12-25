@@ -14,7 +14,8 @@ export const IMAGE_ERROR_CODES = Object.freeze({
 export const IMAGE_FORMAT_MIME = Object.freeze({
   png: "image/png",
   jpg: "image/jpeg",
-  webp: "image/webp"
+  webp: "image/webp",
+  pdf: "application/pdf"
 });
 
 export class ImageProcessingError extends Error {
@@ -40,7 +41,15 @@ export function getImageMimeType(format) {
 }
 
 export function getImageEncodeOptions(format, settings) {
-  const options = { type: getImageMimeType(format) };
+  const mimeType = getImageMimeType(format);
+  if (format === "pdf") {
+    return {
+      type: IMAGE_FORMAT_MIME.jpg,
+      quality: settings.jpgQuality
+    };
+  }
+
+  const options = { type: mimeType };
 
   if (format === "jpg") {
     options.quality = settings.jpgQuality;
@@ -55,13 +64,13 @@ export function getImageEncodeOptions(format, settings) {
 
 export function getCanvasContextOptions(format) {
   getImageMimeType(format);
-  return { alpha: format !== "jpg" };
+  return { alpha: format !== "jpg" && format !== "pdf" };
 }
 
 export function prepareCanvasForEncoding(context, format, width, height) {
   getImageMimeType(format);
 
-  if (format !== "jpg") {
+  if (format !== "jpg" && format !== "pdf") {
     return;
   }
 

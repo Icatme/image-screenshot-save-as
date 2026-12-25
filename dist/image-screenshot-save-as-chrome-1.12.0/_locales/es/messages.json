@@ -116,7 +116,7 @@
     "message": "Guardar imagen y captura como"
   },
   "extDescription": {
-    "message": "Guarda imágenes web y capturas de página localmente como PNG, JPG o WebP, con copia opcional de la ruta e historial local."
+    "message": "Guarda imágenes web y capturas de página localmente como PNG, JPG, WebP o PDF, con copia opcional de la ruta e historial local."
   },
   "extActionTitle": {
     "message": "Guardar imagen y captura como"
@@ -393,7 +393,7 @@
     "message": "Calidad de exportación"
   },
   "panelQualityBody": {
-    "message": "PNG siempre es sin pérdida. JPG y WebP usan los valores de calidad siguientes, de 0.10 a 1.00."
+    "message": "PNG siempre es sin pérdida. JPG, PDF (usando calidad JPG) y WebP usan los valores de calidad siguientes, de 0.10 a 1.00."
   },
   "labelJpgQuality": {
     "message": "Calidad JPG"

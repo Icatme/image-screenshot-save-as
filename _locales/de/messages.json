@@ -116,7 +116,7 @@
     "message": "Bild & Screenshot speichern als"
   },
   "extDescription": {
-    "message": "Speichert Webbilder und Seiten-Screenshots lokal als PNG, JPG oder WebP, mit optionalem Pfadkopieren und lokalem Verlauf."
+    "message": "Speichert Webbilder und Seiten-Screenshots lokal als PNG, JPG, WebP oder PDF, mit optionalem Pfadkopieren und lokalem Verlauf."
   },
   "extActionTitle": {
     "message": "Bild & Screenshot speichern als"
@@ -393,7 +393,7 @@
     "message": "Exportqualität"
   },
   "panelQualityBody": {
-    "message": "PNG ist immer verlustfrei. JPG und WebP verwenden die unten stehenden Qualitätswerte von 0,10 bis 1,00."
+    "message": "PNG ist immer verlustfrei. JPG, PDF (mit JPG-Qualität) und WebP verwenden die unten stehenden Qualitätswerte von 0,10 bis 1,00."
   },
   "labelJpgQuality": {
     "message": "JPG-Qualität"

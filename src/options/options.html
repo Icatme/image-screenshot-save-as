@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Image &amp; Screenshot Save As Settings</title>
+    <link rel="icon" type="image/png" href="../../assets/icons/icon-32.png">
     <style>
       /* Hallmark · genre: modern-minimal · tone: utilitarian · anchor hue: warm coral · macrostructure: Split Studio · designed-as-app · contrast: pass (40–41) · responsive: pass (34, 49–57) */
       /* Hallmark · pre-emit critique: P5 H5 E4 S5 R5 V4 */
@@ -105,7 +106,7 @@
       .brand-icon {
         width: 40px;
         height: 40px;
-        border-radius: 10px;
+        object-fit: contain;
       }
 
       .product-name {
@@ -852,7 +853,7 @@
       <section class="app-summary" aria-labelledby="options-heading">
         <div class="summary-layout">
           <div class="brand-line">
-            <img class="brand-icon" src="../../assets/icons/icon-48.png" width="40" height="40" alt="">
+            <img class="brand-icon" src="../../assets/icons/icon-48.png" srcset="../../assets/icons/icon-48.png 1x, ../../assets/icons/icon-128.png 2x" width="40" height="40" alt="">
             <div>
               <p class="product-name" id="product-name">Image &amp; Screenshot Save As</p>
               <div class="kicker" id="options-kicker">Extension settings</div>
@@ -928,6 +929,7 @@
                     <option value="png">PNG</option>
                     <option value="jpg">JPG</option>
                     <option value="webp">WebP</option>
+                    <option value="pdf">PDF</option>
                   </select>
                 </div>
               </div>
@@ -937,7 +939,7 @@
           <section class="panel">
             <div class="panel-copy">
               <h2 id="panel-quality-title">导出质量</h2>
-              <p id="panel-quality-body">PNG 始终无损。JPG 和 WebP 使用下面的质量值，范围 0.10 到 1.00。</p>
+              <p id="panel-quality-body">PNG 始终无损。JPG、PDF 和 WebP 使用下面的质量值（PDF 复用 JPG 质量），范围 0.10 到 1.00。</p>
             </div>
 
             <div class="field-grid two">

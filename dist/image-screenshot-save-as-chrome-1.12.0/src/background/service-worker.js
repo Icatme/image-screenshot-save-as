@@ -16,10 +16,16 @@ import {
 } from "../lib/image-convert.js";
 import {
 	IMAGE_ERROR_CODES,
+	ImageProcessingError,
 	getCanvasContextOptions,
 	getImageEncodeOptions,
 	prepareCanvasForEncoding,
 } from "../lib/image-encoding.js";
+import {
+	MAX_PDF_IMAGE_BYTES,
+	buildPdfBlobFromJpegPages,
+	convertJpegBlobToPdfBlob,
+} from "../lib/pdf-writer.js";
 import {
 	ensureFileSchemeAccess,
 	getSourceImageBlob,
@@ -113,6 +119,7 @@ const FORMATS = [
 	{ id: "png", title: "PNG" },
 	{ id: "jpg", title: "JPG" },
 	{ id: "webp", title: "WebP" },
+	{ id: "pdf", title: "PDF" },
 ];
 
 const SCREENSHOT_MODES = [
@@ -947,7 +954,7 @@ async function captureRegionScreenshotBlob(tab, format, settings) {
 	}
 
 	const dataUrl = await captureVisibleTabDataUrl(tab);
-	const bitmap = await createImageBitmap(await readDataUrlBlob(dataUrl, t));
+	let bitmap = await createImageBitmap(await readDataUrlBlob(dataUrl, t));
 
 	let canvas = null;
 	try {
@@ -986,17 +993,32 @@ async function captureRegionScreenshotBlob(tab, format, settings) {
 		);
 
 		const encodeOptions = getImageEncodeOptions(format, settings);
-		const blob = await canvas.convertToBlob(encodeOptions);
-		if (!blob?.size || blob.type !== encodeOptions.type) {
+		const encodedBlob = await canvas.convertToBlob(encodeOptions);
+		if (!encodedBlob?.size || encodedBlob.type !== encodeOptions.type) {
 			throw new Error(t("errorImageEncodeFailed"));
 		}
-		return blob;
+		canvas.width = 0;
+		canvas.height = 0;
+		canvas = null;
+		bitmap.close();
+		bitmap = null;
+
+		if (format === "pdf") {
+			return await convertJpegBlobToPdfBlob(encodedBlob, {
+				width: source.width,
+				height: source.height,
+				pageMode: "image-size",
+			});
+		}
+		return encodedBlob;
 	} finally {
 		if (canvas) {
 			canvas.width = 0;
 			canvas.height = 0;
 		}
-		bitmap.close();
+		if (bitmap) {
+			bitmap.close();
+		}
 	}
 }
 
@@ -1015,13 +1037,16 @@ async function captureFullPageScreenshotBlob(tab, format, settings, options = {}
 		}
 		const width = Math.ceil(pageState.viewportWidth * pageState.devicePixelRatio);
 		const height = Math.ceil(pageState.pageHeight * pageState.devicePixelRatio);
-		if (!options.pageMode && !canCaptureSingleImage(width, height, format)) {
+		const isFullPagePdf = format === "pdf" && !options.pageMode && !options.onPage;
+		if (!options.pageMode && !isFullPagePdf && !canCaptureSingleImage(width, height, format)) {
 			throw new ScreenshotPaginationRequired(width, height, format);
 		}
 		let blob;
+		const pdfPages = [];
+		let pdfImageBytes = 0;
 		const result = await captureScreenshotFrames({
 			pageState, format, settings,
-			mode: options.pageMode || "single",
+			mode: options.pageMode || (isFullPagePdf ? "a4" : "single"),
 			classifyCaptureError: getPartialCaptureReason,
 			messages: {
 				scrollStalled: t("errorScreenshotScrollStalled"),
@@ -1039,8 +1064,28 @@ async function captureFullPageScreenshotBlob(tab, format, settings, options = {}
 				await ensureScreenshotPageCurrent(tab.id, pageState);
 				return createImageBitmap(await readDataUrlBlob(dataUrl, t));
 			},
-			onPage: options.onPage || (async (page) => { blob = page.blob; }),
+			onPage: options.onPage || (isFullPagePdf
+				? async (page) => {
+					const jpegBytes = new Uint8Array(await page.blob.arrayBuffer());
+					pdfImageBytes += jpegBytes.byteLength;
+					if (pdfImageBytes > MAX_PDF_IMAGE_BYTES) {
+						throw new ImageProcessingError(
+							IMAGE_ERROR_CODES.IMAGE_TOO_LARGE,
+							"PDF payload exceeds the maximum safe size.",
+						);
+					}
+					pdfPages.push({
+						jpegBytes,
+						width: page.width,
+						height: page.height,
+						pageMode: "a4",
+					});
+				}
+				: async (page) => { blob = page.blob; }),
 		});
+		if (isFullPagePdf) {
+			blob = buildPdfBlobFromJpegPages(pdfPages);
+		}
 		return { ...result, blob };
 	} catch (error) {
 		if (error instanceof ScreenshotPaginationRequired) {
@@ -1062,6 +1107,7 @@ function getPartialCaptureReason(error) {
 	}
 
 	if (
+		error instanceof ImageProcessingError ||
 		error instanceof TypeError ||
 		error instanceof ReferenceError ||
 		error instanceof SyntaxError ||

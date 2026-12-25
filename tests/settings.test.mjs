@@ -87,4 +87,14 @@ test("saveSettings falls back to default quality, copyPathAfterSave, and screens
   assert.equal(booleanResult.webpQuality, DEFAULT_SETTINGS.webpQuality);
   assert.equal(booleanResult.copyPathAfterSave, false);
   assert.equal(booleanResult.defaultScreenshotFormat, "jpg");
+
+  const pdfResult = await saveSettings({
+    jpgQuality: 0.9,
+    webpQuality: 0.9,
+    silentSave: false,
+    copyPathAfterSave: true,
+    defaultScreenshotFormat: "pdf",
+    localeOverride: "auto",
+  });
+  assert.equal(pdfResult.defaultScreenshotFormat, "pdf");
 });

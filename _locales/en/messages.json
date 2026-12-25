@@ -116,7 +116,7 @@
     "message": "Image & Screenshot Save As"
   },
   "extDescription": {
-    "message": "Save web images and page screenshots as PNG, JPG, or WebP locally, with optional copy path and local history."
+    "message": "Save web images and page screenshots as PNG, JPG, WebP, or PDF locally, with optional copy path and local history."
   },
   "extActionTitle": {
     "message": "Image & Screenshot Save As"
@@ -393,7 +393,7 @@
     "message": "Export Quality"
   },
   "panelQualityBody": {
-    "message": "PNG is always lossless. JPG and WebP use the quality values below, from 0.10 to 1.00."
+    "message": "PNG is always lossless. JPG, PDF (using JPG quality), and WebP use the quality values below, from 0.10 to 1.00."
   },
   "labelJpgQuality": {
     "message": "JPG Quality"

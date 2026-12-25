@@ -27,6 +27,7 @@ const ALLOWED_IMAGE_EXTENSIONS = new Set([
   "png",
   "jpg",
   "webp",
+  "pdf",
   "gif",
   "avif",
   "svg",
@@ -95,11 +96,7 @@ function normalizeImageExtension(format) {
 }
 
 function normalizeScreenshotExtension(format) {
-  if (format === "jpg") {
-    return "jpg";
-  }
-
-  if (format === "png" || format === "webp") {
+  if (format === "png" || format === "jpg" || format === "webp" || format === "pdf") {
     return format;
   }
 

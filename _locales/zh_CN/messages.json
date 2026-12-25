@@ -116,7 +116,7 @@
     "message": "图片与截图另存为"
   },
   "extDescription": {
-    "message": "将网页图片和网页截图本地保存为 PNG、JPG 或 WebP，并支持复制路径与本地历史记录。"
+    "message": "将网页图片和网页截图本地保存为 PNG、JPG、WebP 或 PDF，并支持复制路径与本地历史记录。"
   },
   "extActionTitle": {
     "message": "图片与截图另存为"
@@ -393,7 +393,7 @@
     "message": "导出质量"
   },
   "panelQualityBody": {
-    "message": "PNG 始终无损。JPG 和 WebP 使用下面的质量值，范围 0.10 到 1.00。"
+    "message": "PNG 始终无损。JPG、PDF（复用 JPG 质量）和 WebP 使用下面的质量值，范围 0.10 到 1.00。"
   },
   "labelJpgQuality": {
     "message": "JPG 质量"

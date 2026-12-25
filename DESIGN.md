@@ -6,8 +6,8 @@
 
 已实现：
 
-- 网页图片导出为 PNG、JPG 或 WebP，或原样保存原始图片（保留 GIF 等动图帧及 SVG 源文件）
-- 当前可视区域截图、区域选择截图和整页滚动截图
+- 网页图片导出为 PNG、JPG、WebP 或 PDF（单页原尺寸图像嵌入），或原样保存原始图片（保留 GIF 等动图帧及 SVG 源文件）
+- 当前可视区域截图、区域选择截图和整页滚动截图（支持 PNG、JPG、WebP、PDF；单图/可视/区域 PDF 按原图尺寸生成单页，整页 PDF 按 A4 比例自动拆分为单个多页 PDF 文件）
 - 图片和单张截图支持通过右键菜单/设置页开关控制是否“保存后复制文件路径”（默认开启）；分页截图仅保存图片
 - 整页截图支持单张、最长分页和 A4 比例分页；超限时由用户确认输出方式
 - 默认截图格式、JPG/WebP 质量、界面语言、保存后复制路径和静默保存配置
@@ -29,6 +29,7 @@ Image Save As
 ├─ PNG
 ├─ JPG
 ├─ WebP
+├─ PDF
 ├─ Save original
 ├─ ──────────
 └─ ✓ Copy file path after saving
@@ -46,7 +47,11 @@ Page Screenshot As
 │  │  ├─ Visible Page
 │  │  ├─ Select Area
 │  │  └─ Full Page
-│  └─ WebP
+│  ├─ WebP
+│  │  ├─ Visible Page
+│  │  ├─ Select Area
+│  │  └─ Full Page
+│  └─ PDF
 │     ├─ Visible Page
 │     ├─ Select Area
 │     └─ Full Page
@@ -87,6 +92,7 @@ Page Screenshot As
 - PNG 无损并保留透明通道
 - WebP 使用配置质量并保留透明通道
 - JPG 使用配置质量，透明区域先填充白色
+- PDF 由 `src/lib/pdf-writer.js` 在本地纯图像嵌入生成（透明区域铺白底、按 JPG 质量编码为 `/DCTDecode` 嵌入标准 PDF 1.4）；单图/可视/区域截图按 96 DPI 原图尺寸生成单页，整页截图按 A4 比例（`595.28 × 841.89 pt`）逐页流式编码并合并为单个多页 PDF（总嵌入图像上限 `128 MiB`）
 - 压缩源文件上限 `64 MiB`，在解码前拒绝超限输入
 - 普通图片最大边长 `16384px`，最大像素数 `80,000,000`
 
